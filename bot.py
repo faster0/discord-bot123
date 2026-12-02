@@ -27,50 +27,182 @@ MSK = timezone(timedelta(hours=3))
 # Вставьте ваш цифровой ID сюда (можно переопределить через переменную OWNER_ID в Render):
 OWNER_ID = int(os.getenv("OWNER_ID", "736990837254258838"))
 
-ALL_DATA = {
-    "Дары Моря": {
-        "🐟 Красноперка (ДМ-1)": {"price": 1.4},
-        "🐟 Плотва (ДМ-1)": {"price": 1.3},
-        "🐟 Лещ (ДМ-1)": {"price": 1.0},
-        "🐠 Серебряный карась (ДМ-2)": {"price": 1.15},
-        "🐟 Коричневый сом (ДМ-2)": {"price": 1.10},
-        "🐟 Вобла (ДМ-2)": {"price": 1.0},
-        "🐟 Речной окунь (ДМ-3)": {"price": 0.90},
-        "🐠 Радужная форель (ДМ-3)": {"price": 0.85},
-        "🐟 Обыкновенная щука (ДМ-3)": {"price": 0.85},
-        "🐟 Сазан (ДМ-4)": {"price": 0.85},
-        "🐟 Сом обыкновенный (ДМ-4)": {"price": 0.8},
-        "🐟 Зеркальный карп (ДМ-4)": {"price": 0.8},
-        "🐟 Жерех (ДМ-5)": {"price": 1.0},
-        "🐟 Судак обыкновенный (ДМ-5)": {"price": 1.0},
-        "🐟 Прибрежный басс (ДМ-6)": {"price": 0.90},
-        "🐟 Альбула (ДМ-6)": {"price": 0.95},
-        "🐟 Снук обыкновенный (ДМ-6)": {"price": 0.85},
-        "🐟 Барракуда (ДМ-7)": {"price": 0.90},
-        "🐟 Круглый трахинот (ДМ-7)": {"price": 0.85},
-        "🐟 Полосатый лаврак (ДМ-7)": {"price": 0.95},
-        "🐟 Красный горбыль (ДМ-8)": {"price": 0.90},
-        "🐟 Марлин (ДМ-8)": {"price": 0.95},
-        "🐟 Тёмный горбыль (ДМ-8)": {"price": 0.85},
+# ===== АКТУАЛЬНЫЕ ДАННЫЕ КОНТРАКТОВ =====
+# price — выплата за 1 кг рыбы / 1 шт руды, коробки или формы.
+# premium — премия за сдачу контракта (из таблицы, для информации).
+FISH_CONTRACT_DATA = {
+    "Дары Моря 1": {
+        "reward": 87000,
+        "activation": 2000,
+        "fish": [
+            # (название, кол-во на сдачу (кг), премия за контракт, цена за 1 кг)
+            ("Краснопёрка", 40, 1350, 1.35),
+            ("Плотва", 43, 1250, 1.25),
+            ("Лещ", 64, 850, 0.85),
+        ],
     },
-    "Металлургия 3": {
-        "⛏️ Железная руда": {"price": 64},
-        "⛏️ Серебряная руда": {"price": 120},
-        "⛏️ Медная руда": {"price": 210},
-        "⛏️ Оловянная руда": {"price": 245},
+    "Дары Моря 2": {
+        "reward": 114000,
+        "activation": 2000,
+        "fish": [
+            ("Серебряный карась", 66, 1090, 1.09),
+            ("Коричневый сом", 70, 1030, 1.03),
+            ("Вобла", 82, 900, 0.90),
+        ],
     },
-    "Корабль": {
-        "📦 Коробка с корабля": {"price": 950}
+    "Дары Моря 3": {
+        "reward": 135000,
+        "activation": 3000,
+        "fish": [
+            ("Речной окунь", 122, 700, 0.70),
+            ("Радужная форель", 136, 650, 0.65),
+            ("Обыкновенная щука", 138, 650, 0.65),
+        ],
     },
-    "Ателье 3": {
-        "👕 Фед Тюрма": {"price": 1400}
+    "Дары Моря 4": {
+        "reward": 160000,
+        "activation": 4000,
+        "fish": [
+            ("Сазан", 165, 630, 0.63),
+            ("Сом обыкновенный", 185, 560, 0.56),
+            ("Зеркальный карп", 189, 550, 0.55),
+        ],
     },
-    "Активация контракта": {
-        "⚡ Металлургия 3": {"price": 12000},
-        "⚡ Корабль": {"price": 12000},
-        "⚡ Ателье 3": {"price": 8000},
+    "Дары Моря 5": {
+        "reward": 182000,
+        "activation": 5000,
+        "fish": [
+            ("Жерех", 158, 740, 0.74),
+            ("Судак обыкновенный", 163, 730, 0.73),
+            ("Голавль", 167, 700, 0.70),
+        ],
+    },
+    "Дары Моря 6": {
+        "reward": 210000,
+        "activation": 6000,
+        "fish": [
+            ("Прибрежный басс", 204, 680, 0.68),
+            ("Альбула", 193, 730, 0.73),
+            ("Снук обыкновенный", 211, 640, 0.64),
+        ],
+    },
+    "Дары Моря 7": {
+        "reward": 240000,
+        "activation": 7000,
+        "fish": [
+            ("Барракуда", 226, 690, 0.69),
+            ("Круглый трахинот", 251, 630, 0.63),
+            ("Полосатый лаврак", 213, 740, 0.74),
+        ],
+    },
+    "Дары Моря 8": {
+        "reward": 270000,
+        "activation": 8000,
+        "fish": [
+            ("Красный горбыль", 269, 640, 0.64),
+            ("Марлин", 243, 730, 0.73),
+            ("Тёмный горбыль", 291, 610, 0.61),
+        ],
     },
 }
+
+# В таблице награда/активация указаны для «Металлургия 4» и «Ателье 4»,
+# но сдача идёт по текущим категориям бота — привязываем данные к ним.
+ORE_CONTRACT_DATA = {
+    "name": "Металлургия III уровень",
+    "reward": 217500,
+    "activation": 16000,
+    "items": [
+        # (название, шт на человека, шт всего, премия за контракт, цена за 1 шт)
+        ("Железная руда", 116, 580, 6496, 56),
+        ("Серебряная руда", 70, 350, 7420, 106),
+        ("Медная руда", 34, 170, 6324, 186),
+        ("Оловянная руда", 13, 65, 3055, 235),
+    ],
+}
+
+OTHER_CONTRACT_DATA = {
+    "Корабль": {
+        "display_name": "Товары с корабля",
+        "reward": 180000,
+        "activation": 12000,
+        "items": [
+            # (название, шт на человека, шт всего, премия за контракт, цена за 1 шт)
+            ("Коробка с корабля", 30, 150, 20100, 670),
+        ],
+    },
+    "Ателье 3": {
+        "display_name": "Ателье 3",
+        "reward": 163500,
+        "activation": 8000,
+        "items": [
+            ("Фед Тюрма", None, 95, 100700, 1060),
+        ],
+    },
+}
+
+CONTRACT_NOTES = {
+    "Дары Моря": "Минимальная сдача рыбы — **25 кг** за контракт (даёт +1 к повышению).",
+    "Ателье 3": "Минимальная сдача формы — **15 шт** за контракт (даёт +1 к повышению).",
+}
+
+# Собираем общий справочник для меню, отчётов и подсчёта выплат.
+ALL_DATA = {"Дары Моря": {}}
+for _contract_name, _contract in FISH_CONTRACT_DATA.items():
+    _level = _contract_name.rsplit(" ", 1)[-1]
+    for _name, _qty, _premium, _price in _contract["fish"]:
+        ALL_DATA["Дары Моря"][f"🐟 {_name} (ДМ-{_level})"] = {
+            "price": _price,
+            "contract": _contract_name,
+            "qty": _qty,
+            "premium": _premium,
+        }
+
+ALL_DATA[ORE_CONTRACT_DATA["name"]] = {
+    f"⛏️ {_name}": {
+        "price": _price,
+        "contract": ORE_CONTRACT_DATA["name"],
+        "qty_person": _qty_person,
+        "qty_total": _qty_total,
+        "premium": _premium,
+    }
+    for _name, _qty_person, _qty_total, _premium, _price in ORE_CONTRACT_DATA["items"]
+}
+
+for _category, _contract in OTHER_CONTRACT_DATA.items():
+    _emoji = "📦" if _category == "Корабль" else "👕"
+    ALL_DATA[_category] = {
+        f"{_emoji} {_name}": {
+            "price": _price,
+            "contract": _category,
+            "qty_person": _qty_person,
+            "qty_total": _qty_total,
+            "premium": _premium,
+        }
+        for _name, _qty_person, _qty_total, _premium, _price in _contract["items"]
+    }
+
+ALL_DATA["Активация контракта"] = {}
+for _contract_name, _contract in FISH_CONTRACT_DATA.items():
+    ALL_DATA["Активация контракта"][f"⚡ {_contract_name}"] = {
+        "price": _contract["activation"]
+    }
+ALL_DATA["Активация контракта"][f"⚡ {ORE_CONTRACT_DATA['name']}"] = {
+    "price": ORE_CONTRACT_DATA["activation"]
+}
+for _category, _contract in OTHER_CONTRACT_DATA.items():
+    ALL_DATA["Активация контракта"][f"⚡ {_category}"] = {
+        "price": _contract["activation"]
+    }
+
+# Награды за выполнение (для прайс-листа).
+CONTRACT_REWARDS = {
+    _contract_name: _contract["reward"]
+    for _contract_name, _contract in FISH_CONTRACT_DATA.items()
+}
+CONTRACT_REWARDS[ORE_CONTRACT_DATA["name"]] = ORE_CONTRACT_DATA["reward"]
+for _category, _contract in OTHER_CONTRACT_DATA.items():
+    CONTRACT_REWARDS[_contract["display_name"]] = _contract["reward"]
 
 
 # --- Вспомогательные функции для тайников ---
@@ -814,34 +946,9 @@ class ContractView(discord.ui.View):
     async def show_prices(
             self, interaction: discord.Interaction, button: discord.ui.Button
     ):
-        embed = discord.Embed(
-            title="📜 Прайс-лист контрактов", color=discord.Color.blue()
+        await interaction.response.send_message(
+            embeds=build_price_embeds(), ephemeral=True
         )
-        embed.set_footer(text="Прайс-лист v2 • Металлургия 3 • Ателье 3")
-
-        activation = ALL_DATA.get("Активация контракта", {})
-        if activation:
-            embed.add_field(
-                name="⚡ Цена активации контракта",
-                value="\n".join(
-                    f"{name} — **{fmt_money(data['price'])}**"
-                    for name, data in activation.items()
-                ),
-                inline=False,
-            )
-
-        for cat_name, items in ALL_DATA.items():
-            if cat_name == "Активация контракта":
-                continue
-            items_text = "\n".join(
-                f"{name} — **{fmt_money(data['price'])}** за шт."
-                for name, data in items.items()
-            )
-            embed.add_field(
-                name=f"📁 {cat_name}", value=items_text, inline=False
-            )
-
-        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @discord.ui.button(
         label="Статистика", style=discord.ButtonStyle.secondary, emoji="📊", row=1
@@ -1387,6 +1494,11 @@ AUTO_BOARDS_ENABLED = False  # авто-рассылка досок в кана�
 # смысл: за каждую сданную единицу даём столько баллов
 # пример: 750 железной руды * 0.06 = 45 баллов
 CONTRACT_RATES_PATH = DATA_DIR / "contract_rates.json"
+# Старые названия категорий -> новые (чтобы сохранённые ставки не терялись)
+CONTRACT_RATES_RENAMES = {
+    "Металлургия 3": "Металлургия III уровень",
+    "Активация:⚡ Металлургия 3": "Активация:⚡ Металлургия III уровень",
+}
 # Версия формата ставок. Если в файле лежит старая версия — ставки сбрасываются
 # на новые пороги (иначе старые значения перекрыли бы новую систему баллов).
 CONTRACT_RATES_VERSION = 2
@@ -1397,12 +1509,12 @@ CONTRACT_RATES_VERSION = 2
 #   Корабль: 1/30 -> 30 коробок = 1 балл
 DEFAULT_CONTRACT_RATES = {
     "Дары Моря": 1 / 25,        # 25 рыбы = 1 балл
-    "Металлургия 3": 0.06,      # 750 руды = 45 баллов
+    "Металлургия III уровень": 0.06,  # 750 руды = 45 баллов
     "Корабль": 1 / 30,          # 30 коробок = 1 балл
     "Ателье 3": 1 / 15,         # 15 = 1 балл
     "Активация контракта": 25.0,  # базовая за активацию
     # точечно для активаций (если надо разные):
-    "Активация:⚡ Металлургия 3": 30.0,
+    "Активация:⚡ Металлургия III уровень": 30.0,
     "Активация:⚡ Корабль": 25.0,
     "Активация:⚡ Ателье 3": 20.0,
 }
@@ -1413,6 +1525,10 @@ def load_contract_rates():
     try:
         if CONTRACT_RATES_PATH.exists():
             data = json.loads(CONTRACT_RATES_PATH.read_text(encoding="utf-8"))
+            # переносим ставки со старых названий категорий на новые
+            for old, new in CONTRACT_RATES_RENAMES.items():
+                if old in data:
+                    data.setdefault(new, data.pop(old))
             if int(data.get("_version", 1)) < CONTRACT_RATES_VERSION:
                 # старый формат (баллы за штуку вместо порогов) — сбрасываем на новые пороги
                 print("[contract_rates] старые ставки -> применяю новые пороги")
@@ -1453,6 +1569,98 @@ def fmt_money(value) -> str:
     if abs(v - round(v)) < 1e-9:
         return f"{int(round(v)):,}".replace(",", " ")
     return f"{v:,.2f}".replace(",", " ")
+
+
+def build_price_embeds() -> list:
+    """Актуальный прайс-лист: рыба, руда/прочее, награды и активация."""
+    embeds = []
+
+    fish_embed = discord.Embed(
+        title="📜 Прайс-лист • Дары Моря",
+        description=(
+            "Цены указаны за **1 кг**. В скобках — сколько нужно сдать по контракту.\n"
+            f"⚠️ {CONTRACT_NOTES['Дары Моря']}"
+        ),
+        color=discord.Color.blue(),
+    )
+    for contract, data in FISH_CONTRACT_DATA.items():
+        lines = [
+            f"Награда: **{fmt_money(data['reward'])}** • "
+            f"Активация: **{fmt_money(data['activation'])}**"
+        ]
+        lines += [
+            f"• {name} — **{fmt_money(price)}**/кг ({qty} кг)"
+            for name, qty, _premium, price in data["fish"]
+        ]
+        fish_embed.add_field(name=contract, value="\n".join(lines), inline=False)
+    embeds.append(fish_embed)
+
+    other_embed = discord.Embed(
+        title="📜 Прайс-лист • Руда, корабль, ателье",
+        description="Цены указаны за **1 шт**.",
+        color=discord.Color.blue(),
+    )
+    ore_lines = []
+    for name, qty_person, qty_total, _premium, price in ORE_CONTRACT_DATA["items"]:
+        ore_lines.append(
+            f"• {name} — **{fmt_money(price)}**/шт "
+            f"({qty_person} шт на чел. • {qty_total} всего)"
+        )
+    other_embed.add_field(
+        name=(
+            f"{ORE_CONTRACT_DATA['name']} • "
+            f"награда {fmt_money(ORE_CONTRACT_DATA['reward'])} • "
+            f"активация {fmt_money(ORE_CONTRACT_DATA['activation'])}"
+        ),
+        value="\n".join(ore_lines),
+        inline=False,
+    )
+
+    for category, data in OTHER_CONTRACT_DATA.items():
+        lines = [
+            f"Награда: **{fmt_money(data['reward'])}** • "
+            f"Активация: **{fmt_money(data['activation'])}**"
+        ]
+        for name, qty_person, qty_total, _premium, price in data["items"]:
+            qty_text = f"{qty_total} всего"
+            if qty_person:
+                qty_text = f"{qty_person} шт на чел. • {qty_text}"
+            lines.append(f"• {name} — **{fmt_money(price)}**/шт ({qty_text})")
+        other_embed.add_field(
+            name=data["display_name"], value="\n".join(lines), inline=False
+        )
+
+    other_embed.add_field(
+        name="⚠️ Минимальная сдача",
+        value=CONTRACT_NOTES["Ателье 3"],
+        inline=False,
+    )
+    embeds.append(other_embed)
+
+    info_embed = discord.Embed(
+        title="🏆 Награды и активация контрактов",
+        color=discord.Color.gold(),
+    )
+    info_embed.add_field(
+        name="Награда за выполнение",
+        value="\n".join(
+            f"• {name} — **{fmt_money(value)}**"
+            for name, value in CONTRACT_REWARDS.items()
+        ),
+        inline=True,
+    )
+    info_embed.add_field(
+        name="⚡ Активация",
+        value="\n".join(
+            f"• {name.replace('⚡ ', '')} — **{fmt_money(data['price'])}**"
+            for name, data in ALL_DATA["Активация контракта"].items()
+        ),
+        inline=True,
+    )
+    info_embed.set_footer(text="Прайс-лист v3 • актуальные данные контрактов")
+    embeds.append(info_embed)
+
+    return embeds
 
 
 def fmt_points(value) -> str:
@@ -2822,8 +3030,8 @@ def build_rates_embed() -> discord.Embed:
     e.add_field(name="🐟 Дары Моря", value=f"**{points_threshold_text(rates.get('Дары Моря'))}**\nнапр. 50 шт = {fmt_points(50 * float(rates.get('Дары Моря', 0)))} б.", inline=True)
     e.add_field(name="👕 Ателье 3", value=f"**{points_threshold_text(rates.get('Ателье 3'))}**\nнапр. 30 = {fmt_points(30 * float(rates.get('Ателье 3', 0)))} б.", inline=True)
     e.add_field(name="📦 Корабль", value=f"**{points_threshold_text(rates.get('Корабль'))}**\nнапр. 60 = {fmt_points(60 * float(rates.get('Корабль', 0)))} б.", inline=True)
-    e.add_field(name="⛏️ Металлургия 3", value=f"`{rates.get('Металлургия 3')}` за 1 руду\n750 = {fmt_points(750 * float(rates.get('Металлургия 3', 0)))} б.", inline=True)
-    e.add_field(name="⚡ Активация", value=f"база `{rates.get('Активация контракта')}`\nМеталлургия 3: `{rates.get('Активация:⚡ Металлургия 3')}`\nКорабль: `{rates.get('Активация:⚡ Корабль')}`\nАтелье 3: `{rates.get('Активация:⚡ Ателье 3')}`", inline=False)
+    e.add_field(name="⛏️ Металлургия III уровень", value=f"`{rates.get('Металлургия III уровень')}` за 1 руду\n750 = {fmt_points(750 * float(rates.get('Металлургия III уровень', 0)))} б.", inline=True)
+    e.add_field(name="⚡ Активация", value=f"база `{rates.get('Активация контракта')}`\nДары Моря 1–8: `2 000–8 000`\nМеталлургия III уровень: `{rates.get('Активация:⚡ Металлургия III уровень')}`\nКорабль: `{rates.get('Активация:⚡ Корабль')}`\nАтелье 3: `{rates.get('Активация:⚡ Ателье 3')}`", inline=False)
     e.add_field(
         name="📜 Контракты (порог баллов)",
         value=" / ".join(f"{n}={need}" for need, n, _r in sorted(CONTRACT_LEVELS)),
@@ -2831,6 +3039,12 @@ def build_rates_embed() -> discord.Embed:
     )
     e.set_footer(text='Менять: !ставка "Дары Моря" 0.04  |  !ставка "Ателье 3" 0.0667  |  !ставка Корабль 0.0333')
     return e
+
+
+@bot.command(name="прайс", aliases=["прайс-лист"])
+async def show_price_list(ctx):
+    """Актуальный прайс-лист: цены, награды и активация контрактов."""
+    await ctx.send(embeds=build_price_embeds())
 
 
 @bot.command(name="ставки")
@@ -2841,7 +3055,7 @@ async def show_rates(ctx):
 
 @bot.command(name="ставка")
 async def set_rate(ctx, категория: str, значение: float):
-    """!ставка <категория> <число> — поменять курс. Пример: !ставка Металлургия 0.08"""
+    """!ставка <категория> <число> — поменять курс. Пример: !ставка "Металлургия III уровень" 0.08"""
     if not is_officer(ctx):
         return await ctx.send("❌ Только для Админ/Модератор.", delete_after=5)
     rates = load_contract_rates()
