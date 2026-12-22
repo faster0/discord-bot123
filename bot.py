@@ -3491,6 +3491,11 @@ async def role_status(ctx):
         value="✅ новая версия загружена (ты видишь эту команду — значит всё обновилось)",
         inline=False,
     )
+    e.add_field(
+        name="Версия анкеты",
+        value="v3 — «Имя и Фамилия (РП-ник)» + «Имя в реальной жизни», ник `РПник | Имя`",
+        inline=False,
+    )
     await ctx.send(embed=e)
 
 
