@@ -1860,34 +1860,55 @@ def find_channel_fuzzy(guild: discord.Guild, names: list):
 class AnketaModal(discord.ui.Modal):
     def __init__(self):
         super().__init__(title="Анкета сотрудника")
+        # Discord разрешает максимум 5 полей — поэтому РП-ник (Имя Фамилия) одним полем
         self.static_input = discord.ui.TextInput(label="Статик", placeholder="Например: 12345", max_length=20, required=True)
-        self.name_input = discord.ui.TextInput(label="Имя", placeholder="Например: Иван", max_length=50, required=True)
-        self.surname_input = discord.ui.TextInput(label="Фамилия", placeholder="Например: Петров", max_length=50, required=True)
+        self.rp_nick_input = discord.ui.TextInput(label="Имя и Фамилия (РП-ник)", placeholder="Например: Sasha Reval", max_length=60, required=True)
+        self.real_name_input = discord.ui.TextInput(label="Имя в реальной жизни", placeholder="Например: Саша", max_length=50, required=True)
         self.phone_input = discord.ui.TextInput(label="Телефон", placeholder="Например: 79998887766", max_length=30, required=True)
         self.card_input = discord.ui.TextInput(label="Карта", placeholder="Номер карты / банка", max_length=50, required=True)
         self.add_item(self.static_input)
-        self.add_item(self.name_input)
-        self.add_item(self.surname_input)
+        self.add_item(self.rp_nick_input)
+        self.add_item(self.real_name_input)
         self.add_item(self.phone_input)
         self.add_item(self.card_input)
 
     async def on_submit(self, interaction: discord.Interaction):
+        # СРАЗУ подтверждаем interaction, чтобы Discord не выдал «не ответило вовремя»
+        await interaction.response.defer(ephemeral=True, thinking=True)
         static = self.static_input.value.strip()
-        first = self.name_input.value.strip()
-        last = self.surname_input.value.strip()
+        rp_nick = self.rp_nick_input.value.strip()
+        real = self.real_name_input.value.strip()
         phone = self.phone_input.value.strip()
         card = self.card_input.value.strip()
+
+        # разбиваем РП-ник на имя и фамилию (для старых полей базы/досье)
+        parts = rp_nick.split(maxsplit=1)
+        first = parts[0] if parts else rp_nick
+        last = parts[1] if len(parts) > 1 else ""
+
+        # новый ник в Discord: "Sasha Reval | Саша"
+        new_nick = f"{rp_nick} | {real}"
+        nick_note = ""
+        try:
+            await interaction.user.edit(nick=new_nick)
+            nick_note = f"\n👤 Ник в Discord изменён: **{new_nick}**"
+        except discord.Forbidden:
+            nick_note = "\n⚠️ Не смог изменить ник — дай боту право «Изменение ников участников»."
+        except Exception as e:
+            nick_note = f"\n⚠️ Не смог изменить ник: {e}"
 
         db = load_ankety()
         db[static] = {
             "static": static,
             "first_name": first,
             "last_name": last,
+            "rp_nick": rp_nick,
+            "real_name": real,
             "phone": phone,
             "card": card,
             "discord_id": interaction.user.id,
             "discord_mention": interaction.user.mention,
-            "nick": interaction.user.display_name,
+            "nick": new_nick,
             "status": "на рассмотрении",
             "created_at": datetime.now(MSK).strftime("%d.%m.%Y %H:%M"),
         }
@@ -1900,22 +1921,31 @@ class AnketaModal(discord.ui.Modal):
         embed = discord.Embed(title="📝 Новая анкета", color=discord.Color.gold())
         embed.add_field(name="Статик", value=f"`{static}`", inline=True)
         embed.add_field(name="Discord", value=interaction.user.mention, inline=True)
-        embed.add_field(name="Имя", value=first, inline=True)
-        embed.add_field(name="Фамилия", value=last, inline=True)
+        embed.add_field(name="РП-ник", value=rp_nick, inline=True)
+        embed.add_field(name="Имя в реальной жизни", value=real, inline=True)
         embed.add_field(name="Телефон", value=f"`{phone}`", inline=False)
         embed.add_field(name="Карта", value=f"`{card}`", inline=False)
         embed.set_footer(text=f"Заполнено: {db[static]['created_at']}")
 
         if target:
-            await target.send(embed=embed, view=AnketaManageView(static))
-            await interaction.response.send_message(
-                f"✅ Анкета отправлена в канал {target.mention}!\n"
-                "Дождись проверки администрации — тебе придёт уведомление в ЛС, когда её одобрят.",
-                ephemeral=True,
-            )
+            try:
+                await target.send(embed=embed, view=AnketaManageView(static))
+                await interaction.followup.send(
+                    f"✅ Анкета отправлена в канал {target.mention}!\n"
+                    "Дождись проверки администрации — тебе придёт уведомление в ЛС, когда её одобрят."
+                    f"{nick_note}",
+                    ephemeral=True,
+                )
+            except Exception as e:
+                print(f"[anketa send err]: {e}")
+                await interaction.followup.send(
+                    "⚠️ Анкета сохранена в базу, но не удалось отправить её в канал проверки "
+                    "(проверь права бота в этом канале).",
+                    ephemeral=True,
+                )
         else:
             # если канал не найден — показываем админам прямо тут + подсказка
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "✅ Анкета сохранена в базу, но канал для анкет не найден!\n"
                 f"Создай канал со словом из списка {ANKETA_TARGET_NAMES} или поменяй ANKETA_TARGET_NAMES в bot.py",
                 ephemeral=True,
@@ -1952,12 +1982,14 @@ class RejectReasonModal(discord.ui.Modal):
         self.add_item(self.reason_input)
 
     async def on_submit(self, interaction: discord.Interaction):
+        # СРАЗУ подтверждаем interaction
+        await interaction.response.defer(ephemeral=True, thinking=True)
         reason = self.reason_input.value.strip()
         static = self.static
         adb = load_ankety()
         entry = adb.get(static)
         if not entry:
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 f"❌ Анкета `{static}` не найдена в базе.", ephemeral=True
             )
 
@@ -1995,7 +2027,7 @@ class RejectReasonModal(discord.ui.Modal):
                 pass
 
         note = "" if sent_dm else " (не удалось отправить ЛС — возможно, у пользователя закрыты личные сообщения)"
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"✅ Причина отправлена пользователю.{note}", ephemeral=True
         )
 
@@ -2025,15 +2057,17 @@ class AnketaManageView(discord.ui.View):
 
     @discord.ui.button(label="✅ Выдать роль", style=discord.ButtonStyle.green, custom_id="anketa_accept")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
+        # СРАЗУ подтверждаем interaction (иначе при выдаче роли/ЛС будет таймаут)
+        await interaction.response.defer()
         static = self._extract_static(interaction)
         adb = load_ankety()
         entry = adb.get(static)
         if not entry:
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 f"❌ Анкета `{static}` не найдена в базе.", ephemeral=True
             )
         if str(entry.get("status", "")).startswith("✅"):
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "⚠️ По этой анкете уже выдана роль.", ephemeral=True
             )
 
@@ -2072,6 +2106,8 @@ class AnketaManageView(discord.ui.View):
                 "last_name": a.get("last_name", ""),
                 "phone": a.get("phone", ""),
                 "card": a.get("card", ""),
+                "rp_nick": a.get("rp_nick", a.get("nick", "")),
+                "real_name": a.get("real_name", ""),
             }
         else:
             fdb[static].update({
@@ -2079,6 +2115,8 @@ class AnketaManageView(discord.ui.View):
                 "last_name": a.get("last_name", ""),
                 "phone": a.get("phone", ""),
                 "card": a.get("card", ""),
+                "rp_nick": a.get("rp_nick", a.get("nick", "")),
+                "real_name": a.get("real_name", ""),
             })
         save_family(fdb)
 
@@ -2091,13 +2129,17 @@ class AnketaManageView(discord.ui.View):
             except Exception:
                 pass
 
-        embed = interaction.message.embeds[0] if interaction.message.embeds else None
+        embed = interaction.message.embeds[0] if interaction.message and interaction.message.embeds else None
         if embed:
             embed.color = discord.Color.green()
             embed.add_field(name="Статус", value=f"✅ Выдано: {interaction.user.mention} ({role_text})", inline=False)
-            await interaction.response.edit_message(embed=embed, view=None)
+            try:
+                await interaction.message.edit(embed=embed, view=None)
+            except Exception:
+                pass
+            await interaction.followup.send(f"✅ Роль выдана ({role_text}).", ephemeral=True)
         else:
-            await interaction.response.send_message(f"✅ Анкета `{static}` одобрена ({role_text}).", ephemeral=True)
+            await interaction.followup.send(f"✅ Анкета `{static}` одобрена ({role_text}).", ephemeral=True)
 
     @discord.ui.button(label="❌ Отклонить", style=discord.ButtonStyle.red, custom_id="anketa_reject")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -2446,10 +2488,11 @@ def build_anketa_example_embed(target_mention: str = "—"):
     e = discord.Embed(title="📝 Новая анкета (ПРИМЕР)", description="Так будет выглядеть запись в другом чате.", color=discord.Color.gold())
     e.add_field(name="Статик", value="`12345`", inline=True)
     e.add_field(name="Discord", value="@Nick_Name", inline=True)
-    e.add_field(name="Имя", value="Иван", inline=True)
-    e.add_field(name="Фамилия", value="Петров", inline=True)
+    e.add_field(name="РП-ник", value="Sasha Reval", inline=True)
+    e.add_field(name="Имя в реальной жизни", value="Саша", inline=True)
     e.add_field(name="Телефон", value="`79998887766`", inline=False)
     e.add_field(name="Карта", value="`2200 0000 0000 0000`", inline=False)
+    e.add_field(name="Ник в Discord", value="`Sasha Reval | Саша`", inline=False)
     e.set_footer(text=f"Пойдёт в канал: {target_mention}")
     return e
 
@@ -3269,6 +3312,8 @@ class NicknameModal(discord.ui.Modal):
         self.add_item(self.real_name)
 
     async def on_submit(self, interaction: discord.Interaction):
+        # СРАЗУ подтверждаем interaction, чтобы не было таймаута
+        await interaction.response.defer(ephemeral=True, thinking=True)
         rp = self.rp_name.value.strip()
         real = self.real_name.value.strip()
         new_nick = f"{rp} | {real}"
@@ -3276,7 +3321,7 @@ class NicknameModal(discord.ui.Modal):
         try:
             await interaction.user.edit(nick=new_nick)
         except discord.Forbidden:
-            return await interaction.response.send_message(
+            return await interaction.followup.send(
                 "❌ У бота нет прав менять ники! Дай право «Изменение ников участников».",
                 ephemeral=True,
             )
@@ -3292,7 +3337,7 @@ class NicknameModal(discord.ui.Modal):
         else:
             role_text = "\n⚠️ Роль не найдена. Настрой ROLE_TO_GIVE_NAMES в bot.py."
 
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"✅ Твой ник установлен: **{new_nick}**{role_text}",
             ephemeral=True,
         )
@@ -3368,8 +3413,23 @@ class RoleGettingPanelView(discord.ui.View):
                 ephemeral=True,
             )
 
-        # Обе галочки есть — открываем модалку ника
-        await interaction.response.send_modal(NicknameModal())
+        # Обе галочки есть — выдаём роль (ник уже установлен при заполнении анкеты)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        role = find_role_to_give(interaction.guild)
+        if role:
+            try:
+                if role not in interaction.user.roles:
+                    await interaction.user.add_roles(role)
+                text = f"✅ Роль **{role.name}** выдана!"
+            except discord.Forbidden:
+                text = "⚠️ Не удалось выдать роль — проверь права бота и позицию роли."
+        else:
+            text = "⚠️ Роль для выдачи не найдена (ROLE_TO_GIVE_NAMES в bot.py)."
+        await interaction.followup.send(
+            f"✅ Анкета одобрена, правила прочитаны.\n{text}\n"
+            f"👤 Твой ник: **{interaction.user.display_name}**",
+            ephemeral=True,
+        )
 
 
 @bot.command(name="роли-панель", aliases=["ролипанель", "панель-ролей", "rolepanel", "roles-panel"])
@@ -3391,11 +3451,12 @@ async def role_panel(ctx, channel: discord.TextChannel = None):
         description=(
             "Чтобы получить роль на сервере, пройди шаги:\n\n"
             "1️⃣ **Заполнить базу** — внести свои данные в анкету.\n"
+            "   Бот сразу сменит твой ник на `РПник | Имя в реальной жизни`.\n"
             "   Анкета уйдёт в отдельный канал на проверку администрации.\n"
             "   Админ нажмёт «✅ Выдать роль» или «❌ Отклонить».\n"
             "2️⃣ **Прочитать правила** — ознакомиться с правилами сервера.\n"
             "3️⃣ **Получить роль** — когда анкета одобрена и правила прочитаны,\n"
-            "   установи ник и получи роль.\n\n"
+            "   роль выдастся автоматически.\n\n"
             "Формат ника: `РПник | Имя в реальной жизни`\n"
             "Пример: `Sasha Reval | Саша`"
         ),
