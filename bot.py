@@ -1279,6 +1279,8 @@ async def on_ready():
         bot.add_view(AnketaManageView(static=""))
         bot.add_view(MyStatsView())
         bot.add_view(PointsHubView())
+        bot.add_view(RoleGettingPanelView())
+        bot.add_view(RulesEmbedView())
     except Exception as e:
         print(f"[add_view anketa]: {e}")
     if not check_contraband_reminders.is_running():
@@ -1905,9 +1907,11 @@ class AnketaModal(discord.ui.Modal):
         embed.set_footer(text=f"Заполнено: {db[static]['created_at']}")
 
         if target:
-            await target.send(embed=embed)
+            await target.send(embed=embed, view=AnketaManageView(static))
             await interaction.response.send_message(
-                f"✅ Анкета отправлена в канал {target.mention}! Ожидай проверки.", ephemeral=True
+                f"✅ Анкета отправлена в канал {target.mention}!\n"
+                "Дождись проверки администрации — тебе придёт уведомление в ЛС, когда её одобрят.",
+                ephemeral=True,
             )
         else:
             # если канал не найден — показываем админам прямо тут + подсказка
@@ -1932,9 +1936,19 @@ class AnketaPanelView(discord.ui.View):
 
 
 class AnketaManageView(discord.ui.View):
-    def __init__(self, static: str):
+    def __init__(self, static: str = ""):
         super().__init__(timeout=None)
         self.static = static
+
+    def _extract_static(self, interaction: discord.Interaction) -> str:
+        static = self.static
+        # если custom_id общий (после рестарта) — достаём статик из эмбеда
+        if not static and interaction.message.embeds:
+            for f in interaction.message.embeds[0].fields:
+                if f.name == "Статик":
+                    static = f.value.replace("`", "").strip()
+                    break
+        return static
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id == OWNER_ID or interaction.user.guild_permissions.administrator:
@@ -1944,72 +1958,119 @@ class AnketaManageView(discord.ui.View):
         await interaction.response.send_message("❌ Только для Админ/Модератор.", ephemeral=True)
         return False
 
-    @discord.ui.button(label="✅ Принять", style=discord.ButtonStyle.green, custom_id="anketa_accept")
+    @discord.ui.button(label="✅ Выдать роль", style=discord.ButtonStyle.green, custom_id="anketa_accept")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
-        static = self.static
-        # если custom_id общий — пробуем достать статик из эмбеда
-        if not static and interaction.message.embeds:
-            for f in interaction.message.embeds[0].fields:
-                if f.name == "Статик":
-                    static = f.value.replace("`", "").strip()
-                    break
+        static = self._extract_static(interaction)
         adb = load_ankety()
-        if static in adb:
-            adb[static]["status"] = f"✅ Принято ({interaction.user.mention})"
-            save_ankety(adb)
-            # автоматически добавляем в family.json чтобы !досье работало
-            fdb = load_family()
-            a = adb[static]
-            if static not in fdb:
-                fdb[static] = {
-                    "nick": a.get("nick", f"{a.get('first_name','')} {a.get('last_name','')}"),
-                    "discord_id": a.get("discord_id"),
-                    "discord_mention": a.get("discord_mention", "—"),
-                    "rank": "Новичок",
-                    "warnings": [],
-                    "blacklist": False,
-                    "blacklist_reason": "",
-                    "added_by": interaction.user.mention,
-                    "added_at": datetime.now(MSK).strftime("%d.%m.%Y"),
-                    "first_name": a.get("first_name", ""),
-                    "last_name": a.get("last_name", ""),
-                    "phone": a.get("phone", ""),
-                    "card": a.get("card", ""),
-                }
-                save_family(fdb)
-            else:
-                fdb[static]["first_name"] = a.get("first_name", "")
-                fdb[static]["last_name"] = a.get("last_name", "")
-                fdb[static]["phone"] = a.get("phone", "")
-                fdb[static]["card"] = a.get("card", "")
-                save_family(fdb)
+        entry = adb.get(static)
+        if not entry:
+            return await interaction.response.send_message(
+                f"❌ Анкета `{static}` не найдена в базе.", ephemeral=True
+            )
+        if str(entry.get("status", "")).startswith("✅"):
+            return await interaction.response.send_message(
+                "⚠️ По этой анкете уже выдана роль.", ephemeral=True
+            )
+
+        discord_id = entry.get("discord_id")
+        member = interaction.guild.get_member(discord_id) if discord_id else None
+        role = find_role_to_give(interaction.guild)
+        if member and role:
+            try:
+                await member.add_roles(role)
+                role_text = f"роль **{role.name}** выдана"
+            except discord.Forbidden:
+                role_text = "не удалось выдать роль (проверь права бота и позицию роли)"
+        elif member is None:
+            role_text = "участник не найден на сервере"
+        else:
+            role_text = "роль для выдачи не настроена (ROLE_TO_GIVE_NAMES в bot.py)"
+
+        adb[static]["status"] = f"✅ Принято ({interaction.user.mention})"
+        save_ankety(adb)
+
+        # автоматически добавляем в family.json чтобы !досье работало
+        fdb = load_family()
+        a = adb[static]
+        if static not in fdb:
+            fdb[static] = {
+                "nick": a.get("nick", f"{a.get('first_name','')} {a.get('last_name','')}"),
+                "discord_id": a.get("discord_id"),
+                "discord_mention": a.get("discord_mention", "—"),
+                "rank": "Новичок",
+                "warnings": [],
+                "blacklist": False,
+                "blacklist_reason": "",
+                "added_by": interaction.user.mention,
+                "added_at": datetime.now(MSK).strftime("%d.%m.%Y"),
+                "first_name": a.get("first_name", ""),
+                "last_name": a.get("last_name", ""),
+                "phone": a.get("phone", ""),
+                "card": a.get("card", ""),
+            }
+        else:
+            fdb[static].update({
+                "first_name": a.get("first_name", ""),
+                "last_name": a.get("last_name", ""),
+                "phone": a.get("phone", ""),
+                "card": a.get("card", ""),
+            })
+        save_family(fdb)
+
+        if member:
+            try:
+                await member.send(
+                    f"✅ Твоя анкета одобрена! {role_text.capitalize()}.\n"
+                    "Теперь можешь установить ник и получить доступы в канале «получение-ролей»."
+                )
+            except Exception:
+                pass
+
         embed = interaction.message.embeds[0] if interaction.message.embeds else None
         if embed:
             embed.color = discord.Color.green()
-            embed.add_field(name="Статус", value=f"✅ Принято: {interaction.user.mention}", inline=False)
+            embed.add_field(name="Статус", value=f"✅ Выдано: {interaction.user.mention} ({role_text})", inline=False)
             await interaction.response.edit_message(embed=embed, view=None)
         else:
-            await interaction.response.send_message(f"✅ Анкета `{static}` принята.", ephemeral=True)
+            await interaction.response.send_message(f"✅ Анкета `{static}` одобрена ({role_text}).", ephemeral=True)
 
-    @discord.ui.button(label="❌ Отклонить", style=discord.ButtonStyle.red, custom_id="anketa_reject")
+    @discord.ui.button(label="❌ Отказать", style=discord.ButtonStyle.red, custom_id="anketa_reject")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
-        static = self.static
-        if not static and interaction.message.embeds:
-            for f in interaction.message.embeds[0].fields:
-                if f.name == "Статик":
-                    static = f.value.replace("`", "").strip()
-                    break
+        static = self._extract_static(interaction)
         adb = load_ankety()
-        if static in adb:
-            adb[static]["status"] = f"❌ Отклонено ({interaction.user.mention})"
-            save_ankety(adb)
+        entry = adb.get(static)
+        if not entry:
+            return await interaction.response.send_message(
+                f"❌ Анкета `{static}` не найдена в базе.", ephemeral=True
+            )
+        if str(entry.get("status", "")).startswith("❌"):
+            return await interaction.response.send_message(
+                "⚠️ По этой анкете уже отказано.", ephemeral=True
+            )
+
+        adb[static]["status"] = f"❌ Отклонено ({interaction.user.mention}): неправильно заполнили"
+        save_ankety(adb)
+
+        discord_id = entry.get("discord_id")
+        member = interaction.guild.get_member(discord_id) if discord_id else None
+        if member:
+            try:
+                await member.send(
+                    "❌ Твоя анкета отклонена: **неправильно заполнили** данные.\n"
+                    "Исправь анкету и отправь её заново через кнопку «📝 Заполнить базу»."
+                )
+            except Exception:
+                pass
+
         embed = interaction.message.embeds[0] if interaction.message.embeds else None
         if embed:
             embed.color = discord.Color.red()
-            embed.add_field(name="Статус", value=f"❌ Отклонено: {interaction.user.mention}", inline=False)
+            embed.add_field(name="Статус", value=f"❌ Отказано: {interaction.user.mention} — неправильно заполнили", inline=False)
             await interaction.response.edit_message(embed=embed, view=None)
         else:
-            await interaction.response.send_message(f"❌ Анкета `{static}` отклонена.", ephemeral=True)
+            await interaction.response.send_message(
+                f"❌ Анкета `{static}` отклонена: неправильно заполнили.", ephemeral=True
+            )
 
 
 @bot.command(name="анкета")
@@ -2041,15 +2102,21 @@ async def anketa_panel(ctx, target: discord.TextChannel = None):
     await ctx.send(embed=build_anketa_example_embed(dest.mention if dest else "—"))
 
 
-@bot.command(name="анкета-куда")
+@bot.command(name="анкета-куда", aliases=["роли-канал", "канал-ролей", "канал-анкет", "анкеты-канал"])
 async def anketa_where(ctx, target: discord.TextChannel):
-    """Сменить чат для анкет без пересоздания кнопки. Пример: !анкета-куда #анкеты-база"""
+    """Отдельный канал для показа анкет и выдачи ролей (кнопки Выдать/Отказать).
+
+    Пример: !роли-канал #заявки-на-роли
+    """
     if not is_officer(ctx):
         return await ctx.send("❌ Только для Админ/Модератор.", delete_after=5)
     meta = load_activity_meta()
     meta[f"{ctx.guild.id}_anketa_channel"] = target.id
     save_activity_meta(meta)
-    await ctx.send(f"✅ Теперь анкеты летят в {target.mention}")
+    await ctx.send(
+        f"✅ Теперь анкеты приходят в {target.mention}, и там же админы жмут "
+        "«✅ Выдать роль» / «❌ Отказать»."
+    )
     await ctx.send(embed=build_anketa_example_embed(target.mention))
 
 
@@ -3037,6 +3104,260 @@ async def set_rate(ctx, категория: str, значение: float):
     rates[key] = float(значение)
     save_contract_rates(rates)
     await ctx.send(f"✅ Ставка `{key}` теперь `{значение}`. Проверь `!ставки`")
+
+
+# ============================================================
+# --- ПОЛУЧЕНИЕ РОЛЕЙ: анкета + правила + ник ---
+# ============================================================
+
+ROLE_GETTING_CHANNEL_NAMES = ["получение-ролей", "роли", "получение-ролей", "выдача-ролей", "роль"]
+RULES_CHANNEL_NAMES = ["правила", "rules", "правила-сервера", "правила-сервера"]
+ROLE_TO_GIVE_NAMES = ["Участник", "Участник сервера", "Игрок", "Участник семьи"]
+
+RULES_READ_DB_PATH = DATA_DIR / "rules_read.json"
+
+
+def load_rules_read():
+    try:
+        if RULES_READ_DB_PATH.exists():
+            return json.loads(RULES_READ_DB_PATH.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"[Ошибка чтения rules_read.json]: {e}")
+    return {}
+
+
+def save_rules_read(data):
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        RULES_READ_DB_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as e:
+        print(f"[Ошибка записи rules_read.json]: {e}")
+
+
+def has_filled_anketa(guild, user_id):
+    """Проверяет, заполнил ли пользователь анкету в базе (по discord_id)."""
+    db = load_ankety()
+    for static, a in db.items():
+        if a.get("discord_id") == user_id:
+            return True
+    return False
+
+
+def has_approved_anketa(guild, user_id):
+    """Проверяет, что анкета пользователя заполнена И одобрена админом (статус ✅)."""
+    db = load_ankety()
+    for static, a in db.items():
+        if a.get("discord_id") == user_id and str(a.get("status", "")).startswith("✅"):
+            return True
+    return False
+
+
+def has_read_rules(user_id):
+    """Проверяет, прочитал ли пользователь правила."""
+    data = load_rules_read()
+    return str(user_id) in data
+
+
+def mark_rules_read(user_id):
+    """Отмечает, что пользователь прочитал правила."""
+    data = load_rules_read()
+    data[str(user_id)] = {
+        "read_at": datetime.now(MSK).strftime("%d.%m.%Y %H:%M"),
+    }
+    save_rules_read(data)
+
+
+def find_role_getting_channel(guild):
+    return find_channel_fuzzy(guild, ROLE_GETTING_CHANNEL_NAMES)
+
+
+def find_rules_channel(guild):
+    return find_channel_fuzzy(guild, RULES_CHANNEL_NAMES)
+
+
+def find_role_to_give(guild):
+    for name in ROLE_TO_GIVE_NAMES:
+        role = discord.utils.get(guild.roles, name=name)
+        if role:
+            return role
+    return None
+
+
+class RulesEmbedView(discord.ui.View):
+    """Показ правил с кнопкой 'Я прочитал' (галочка №2)."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="✅ Я прочитал правила",
+        style=discord.ButtonStyle.success,
+        custom_id="rules_read_confirm",
+    )
+    async def confirm_read(self, interaction: discord.Interaction, button: discord.ui.Button):
+        user_id = interaction.user.id
+        mark_rules_read(user_id)
+        await interaction.response.send_message(
+            "✅ Ты подтвердил, что прочитал правила! Теперь можешь получить роль.",
+            ephemeral=True,
+        )
+
+
+class NicknameModal(discord.ui.Modal):
+    """Модалка для установки ника: РПник | РеальноеИмя"""
+
+    def __init__(self):
+        super().__init__(title="Установи свой ник")
+        self.rp_name = discord.ui.TextInput(
+            label="Твой РП-ник (например: Sasha Reval)",
+            placeholder="Например: Sasha Reval",
+            max_length=50,
+            required=True,
+        )
+        self.real_name = discord.ui.TextInput(
+            label="Как тебя зовут в реальной жизни",
+            placeholder="Например: Саша",
+            max_length=50,
+            required=True,
+        )
+        self.add_item(self.rp_name)
+        self.add_item(self.real_name)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        rp = self.rp_name.value.strip()
+        real = self.real_name.value.strip()
+        new_nick = f"{rp} | {real}"
+
+        try:
+            await interaction.user.edit(nick=new_nick)
+        except discord.Forbidden:
+            return await interaction.response.send_message(
+                "❌ У бота нет прав менять ники! Дай право «Изменение ников участников».",
+                ephemeral=True,
+            )
+
+        # Даём роль
+        role = find_role_to_give(interaction.guild)
+        if role:
+            try:
+                await interaction.user.add_roles(role)
+                role_text = f"\n✅ Роль **{role.name}** выдана!"
+            except discord.Forbidden:
+                role_text = "\n⚠️ Не удалось выдать роль (проверь права бота и позицию роли в списке)."
+        else:
+            role_text = "\n⚠️ Роль не найдена. Настрой ROLE_TO_GIVE_NAMES в bot.py."
+
+        await interaction.response.send_message(
+            f"✅ Твой ник установлен: **{new_nick}**{role_text}",
+            ephemeral=True,
+        )
+
+
+class RoleGettingPanelView(discord.ui.View):
+    """Панель получения ролей в канале #получение-ролей."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="📝 Заполнить базу",
+        style=discord.ButtonStyle.primary,
+        custom_id="role_fill_db",
+    )
+    async def fill_db(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(AnketaModal())
+
+    @discord.ui.button(
+        label="📜 Прочитать правила",
+        style=discord.ButtonStyle.secondary,
+        custom_id="role_read_rules",
+    )
+    async def read_rules(self, interaction: discord.Interaction, button: discord.ui.Button):
+        rules_text = (
+            "**ПРАВИЛА СЕРВЕРА**\n\n"
+            "1. Будь вежлив с другими участниками.\n"
+            "2. Не спамь и не флуди в каналах.\n"
+            "3. Не используй ненормативную лексику в общих каналах.\n"
+            "4. Не рекламируй другие серверы без разрешения админа.\n"
+            "5. Следуй инструкциям модераторов и администрации.\n"
+            "6. Не создавай несколько аккаунтов.\n"
+            "7. Уважай чужое мнение и личное пространство.\n\n"
+            "Прочитай все пункты до конца и нажми кнопку ниже."
+        )
+        embed = discord.Embed(
+            title="📜 Правила сервера",
+            description=rules_text,
+            color=discord.Color.blue(),
+        )
+        embed.set_footer(text="После прочтения нажми «Я прочитал правила»")
+        await interaction.response.send_message(
+            embed=embed,
+            view=RulesEmbedView(),
+            ephemeral=True,
+        )
+
+    @discord.ui.button(
+        label="🎭 Получить роль",
+        style=discord.ButtonStyle.success,
+        custom_id="role_get_role",
+    )
+    async def get_role(self, interaction: discord.Interaction, button: discord.ui.Button):
+        user_id = interaction.user.id
+
+        # Проверка 1: анкета заполнена и одобрена админом
+        if not has_approved_anketa(interaction.guild, user_id):
+            if has_filled_anketa(interaction.guild, user_id):
+                return await interaction.response.send_message(
+                    "⏳ Твоя анкета ещё на проверке у администрации. Дождись одобрения — тебе придёт уведомление в ЛС.",
+                    ephemeral=True,
+                )
+            return await interaction.response.send_message(
+                "❌ Сначала заполни базу данных (анкету) и дождись одобрения админом! Нажми кнопку «📝 Заполнить базу».",
+                ephemeral=True,
+            )
+
+        # Проверка 2: прочитаны ли правила
+        if not has_read_rules(user_id):
+            return await interaction.response.send_message(
+                "❌ Сначала прочти правила! Нажми кнопку «📜 Прочитать правила».",
+                ephemeral=True,
+            )
+
+        # Обе галочки есть — открываем модалку ника
+        await interaction.response.send_modal(NicknameModal())
+
+
+@bot.command(name="роли-панель")
+async def role_panel(ctx, channel: discord.TextChannel = None):
+    """Поставить панель получения ролей. Пример: !роли-панель #получение-ролей"""
+    if not is_officer(ctx):
+        return await ctx.send("❌ Только для Админ/Модератор.", delete_after=5)
+
+    target = channel or find_role_getting_channel(ctx.guild)
+    if not target:
+        return await ctx.send(
+            f"❌ Канал для получения ролей не найден! Создай канал со словом из {ROLE_GETTING_CHANNEL_NAMES} "
+            f"или укажи: `!роли-панель #канал`",
+            delete_after=10,
+        )
+
+    embed = discord.Embed(
+        title="🎭 Получение ролей",
+        description=(
+            "Чтобы получить роль на сервере, пройди шаги:\n\n"
+            "1️⃣ **Заполнить базу** — внести свои данные в анкету.\n"
+            "   Анкета уйдёт в отдельный канал на проверку администрации.\n"
+            "   Админ нажмёт «✅ Выдать роль» или «❌ Отказать».\n"
+            "2️⃣ **Прочитать правила** — ознакомиться с правилами сервера.\n"
+            "3️⃣ **Получить роль** — когда анкета одобрена и правила прочитаны,\n"
+            "   установи ник и получи роль.\n\n"
+            "Формат ника: `РПник | Имя в реальной жизни`\n"
+            "Пример: `Sasha Reval | Саша`"
+        ),
+        color=discord.Color.purple(),
+    )
+    await target.send(embed=embed, view=RoleGettingPanelView())
+    await ctx.send(f"✅ Панель получения ролей установлена в {target.mention}", delete_after=10)
 
 
 # --- Keep-alive для бесплатного Render (Web Service) ---
