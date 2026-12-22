@@ -1935,6 +1935,71 @@ class AnketaPanelView(discord.ui.View):
         await interaction.response.send_modal(AnketaModal())
 
 
+class RejectReasonModal(discord.ui.Modal):
+    """Окно с причиной отказа — причина отправится пользователю в ЛС."""
+
+    def __init__(self, static: str, message: discord.Message = None):
+        super().__init__(title="Причина отказа")
+        self.static = static
+        self._message = message
+        self.reason_input = discord.ui.TextInput(
+            label="Причина отказа",
+            placeholder="Например: неправильно заполнили данные",
+            style=discord.TextStyle.paragraph,
+            max_length=500,
+            required=True,
+        )
+        self.add_item(self.reason_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        reason = self.reason_input.value.strip()
+        static = self.static
+        adb = load_ankety()
+        entry = adb.get(static)
+        if not entry:
+            return await interaction.response.send_message(
+                f"❌ Анкета `{static}` не найдена в базе.", ephemeral=True
+            )
+
+        adb[static]["status"] = f"❌ Отклонено ({interaction.user.mention}): {reason}"
+        adb[static]["reject_reason"] = reason
+        save_ankety(adb)
+
+        discord_id = entry.get("discord_id")
+        member = interaction.guild.get_member(discord_id) if discord_id else None
+        sent_dm = False
+        if member:
+            try:
+                await member.send(
+                    "❌ **Твоя анкета отклонена.**\n"
+                    f"**Причина:** {reason}\n\n"
+                    "Исправь данные и отправь анкету заново через кнопку «📝 Заполнить базу»."
+                )
+                sent_dm = True
+            except Exception:
+                pass
+
+        # обновляем сообщение с анкетой в канале проверки
+        msg = getattr(interaction, "message", None) or self._message
+        if msg and getattr(msg, "embeds", None):
+            embed = msg.embeds[0]
+            embed.color = discord.Color.red()
+            embed.add_field(
+                name="Статус",
+                value=f"❌ Отклонено: {interaction.user.mention}\n**Причина:** {reason}",
+                inline=False,
+            )
+            try:
+                await msg.edit(embed=embed, view=None)
+            except Exception:
+                pass
+
+        note = "" if sent_dm else " (не удалось отправить ЛС — возможно, у пользователя закрыты личные сообщения)"
+        await interaction.response.send_message(
+            f"✅ Причина отправлена пользователю.{note}", ephemeral=True
+        )
+
+
 class AnketaManageView(discord.ui.View):
     def __init__(self, static: str = ""):
         super().__init__(timeout=None)
@@ -2034,7 +2099,7 @@ class AnketaManageView(discord.ui.View):
         else:
             await interaction.response.send_message(f"✅ Анкета `{static}` одобрена ({role_text}).", ephemeral=True)
 
-    @discord.ui.button(label="❌ Отказать", style=discord.ButtonStyle.red, custom_id="anketa_reject")
+    @discord.ui.button(label="❌ Отклонить", style=discord.ButtonStyle.red, custom_id="anketa_reject")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
         static = self._extract_static(interaction)
         adb = load_ankety()
@@ -2047,30 +2112,8 @@ class AnketaManageView(discord.ui.View):
             return await interaction.response.send_message(
                 "⚠️ По этой анкете уже отказано.", ephemeral=True
             )
-
-        adb[static]["status"] = f"❌ Отклонено ({interaction.user.mention}): неправильно заполнили"
-        save_ankety(adb)
-
-        discord_id = entry.get("discord_id")
-        member = interaction.guild.get_member(discord_id) if discord_id else None
-        if member:
-            try:
-                await member.send(
-                    "❌ Твоя анкета отклонена: **неправильно заполнили** данные.\n"
-                    "Исправь анкету и отправь её заново через кнопку «📝 Заполнить базу»."
-                )
-            except Exception:
-                pass
-
-        embed = interaction.message.embeds[0] if interaction.message.embeds else None
-        if embed:
-            embed.color = discord.Color.red()
-            embed.add_field(name="Статус", value=f"❌ Отказано: {interaction.user.mention} — неправильно заполнили", inline=False)
-            await interaction.response.edit_message(embed=embed, view=None)
-        else:
-            await interaction.response.send_message(
-                f"❌ Анкета `{static}` отклонена: неправильно заполнили.", ephemeral=True
-            )
+        # открываем окно, где админ пишет причину отказа
+        await interaction.response.send_modal(RejectReasonModal(static, interaction.message))
 
 
 @bot.command(name="анкета")
@@ -2117,7 +2160,7 @@ async def anketa_where(ctx, target: discord.TextChannel = None):
     save_activity_meta(meta)
     await ctx.send(
         f"✅ Теперь анкеты приходят в {target.mention}, и там же админы жмут "
-        "«✅ Выдать роль» / «❌ Отказать»."
+        "«✅ Выдать роль» / «❌ Отклонить»."
     )
     await ctx.send(embed=build_anketa_example_embed(target.mention))
 
@@ -3349,7 +3392,7 @@ async def role_panel(ctx, channel: discord.TextChannel = None):
             "Чтобы получить роль на сервере, пройди шаги:\n\n"
             "1️⃣ **Заполнить базу** — внести свои данные в анкету.\n"
             "   Анкета уйдёт в отдельный канал на проверку администрации.\n"
-            "   Админ нажмёт «✅ Выдать роль» или «❌ Отказать».\n"
+            "   Админ нажмёт «✅ Выдать роль» или «❌ Отклонить».\n"
             "2️⃣ **Прочитать правила** — ознакомиться с правилами сервера.\n"
             "3️⃣ **Получить роль** — когда анкета одобрена и правила прочитаны,\n"
             "   установи ник и получи роль.\n\n"
