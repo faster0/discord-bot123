@@ -2102,14 +2102,16 @@ async def anketa_panel(ctx, target: discord.TextChannel = None):
     await ctx.send(embed=build_anketa_example_embed(dest.mention if dest else "—"))
 
 
-@bot.command(name="анкета-куда", aliases=["роли-канал", "канал-ролей", "канал-анкет", "анкеты-канал"])
-async def anketa_where(ctx, target: discord.TextChannel):
+@bot.command(name="анкета-куда", aliases=["роли-канал", "роликанал", "канал-ролей", "канал-анкет", "анкеты-канал"])
+async def anketa_where(ctx, target: discord.TextChannel = None):
     """Отдельный канал для показа анкет и выдачи ролей (кнопки Выдать/Отказать).
 
-    Пример: !роли-канал #заявки-на-роли
+    Можно без аргумента — тогда берётся текущий канал.
+    Пример: !роли-канал #заявки-на-роли  или просто  !роли-канал
     """
     if not is_officer(ctx):
         return await ctx.send("❌ Только для Админ/Модератор.", delete_after=5)
+    target = target or ctx.channel
     meta = load_activity_meta()
     meta[f"{ctx.guild.id}_anketa_channel"] = target.id
     save_activity_meta(meta)
@@ -3327,13 +3329,13 @@ class RoleGettingPanelView(discord.ui.View):
         await interaction.response.send_modal(NicknameModal())
 
 
-@bot.command(name="роли-панель")
+@bot.command(name="роли-панель", aliases=["ролипанель", "панель-ролей", "rolepanel", "roles-panel"])
 async def role_panel(ctx, channel: discord.TextChannel = None):
     """Поставить панель получения ролей. Пример: !роли-панель #получение-ролей"""
     if not is_officer(ctx):
         return await ctx.send("❌ Только для Админ/Модератор.", delete_after=5)
 
-    target = channel or find_role_getting_channel(ctx.guild)
+    target = channel or find_role_getting_channel(ctx.guild) or ctx.channel
     if not target:
         return await ctx.send(
             f"❌ Канал для получения ролей не найден! Создай канал со словом из {ROLE_GETTING_CHANNEL_NAMES} "
@@ -3358,6 +3360,34 @@ async def role_panel(ctx, channel: discord.TextChannel = None):
     )
     await target.send(embed=embed, view=RoleGettingPanelView())
     await ctx.send(f"✅ Панель получения ролей установлена в {target.mention}", delete_after=10)
+
+
+@bot.command(name="роли-статус", aliases=["ролистатус", "проверка-ролей", "rolecheck"])
+async def role_status(ctx):
+    """Показывает, настроена ли система ролей. Если эта команда ответила — новая версия кода загружена."""
+    if not is_officer(ctx):
+        return await ctx.send("❌ Только для Админ/Модератор.", delete_after=5)
+    meta = load_activity_meta()
+    cid = meta.get(f"{ctx.guild.id}_anketa_channel")
+    ch = ctx.guild.get_channel(int(cid)) if cid else None
+    role = find_role_to_give(ctx.guild)
+    e = discord.Embed(title="🎭 Статус системы ролей", color=discord.Color.purple())
+    e.add_field(
+        name="Канал проверки анкет",
+        value=ch.mention if ch else "❌ не задан — вызови `!роли-канал #канал`",
+        inline=False,
+    )
+    e.add_field(
+        name="Роль для выдачи",
+        value=f"✅ {role.mention}" if role else f"❌ не найдена (ищу: {', '.join(ROLE_TO_GIVE_NAMES)})",
+        inline=False,
+    )
+    e.add_field(
+        name="Код",
+        value="✅ новая версия загружена (ты видишь эту команду — значит всё обновилось)",
+        inline=False,
+    )
+    await ctx.send(embed=e)
 
 
 # --- Keep-alive для бесплатного Render (Web Service) ---
